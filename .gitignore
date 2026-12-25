@@ -1,0 +1,12 @@
+# Local configuration
+.env
+.env.*
+!.env.example
+
+# Local Go builds and test artifacts
+/skydive
+/skydive.exe
+/bin/
+*.test
+*.test.exe
+coverage.out
