@@ -36,5 +36,11 @@ func setupRouter() *gin.Engine {
 	}
 	agentController.InitAgentControllerRoutes(router)
 
+	screenService := &services.ScreenServices{}
+	screenController := &controllers.ScreenController{
+		ScreenService: screenService,
+	}
+	screenController.InitScreenControllerRoutes(router)
+
 	return router
 }
