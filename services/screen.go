@@ -10,6 +10,7 @@ import (
 	"runtime"
 	"sync"
 	"time"
+
 	"github.com/kbinani/screenshot"
 )
 
@@ -23,6 +24,7 @@ type frameSource func() (*image.RGBA, error)
 type ScreenServices struct {
 	// Source can supply fresh, immutable images in tests. The default is display 0.
 	Source frameSource
+	Frames FrameServices
 
 	// Serialize starts and stops without blocking status reads while waiting for the worker.
 	lifecycle sync.Mutex
@@ -31,7 +33,6 @@ type ScreenServices struct {
 
 	mu     sync.RWMutex
 	status ScreenStatus
-	latest *Frame
 	nextID uint64
 }
 
@@ -146,7 +147,7 @@ func (s *ScreenServices) StopCaptureService() ScreenStatus {
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.latest = nil
+	s.Frames.clear()
 	s.status = ScreenStatus{}
 	return s.status
 }
@@ -158,9 +159,7 @@ func (s *ScreenServices) GetScreenStatusService() ScreenStatus {
 }
 
 func (s *ScreenServices) GetLatestFrameService() *Frame {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	return s.latest
+	return s.Frames.latestFrame()
 }
 
 func (s *ScreenServices) CaptureScreenService() (*image.RGBA, error) {
@@ -190,7 +189,7 @@ func (s *ScreenServices) captureFrame(backend string, next frameSource) error {
 	defer s.mu.Unlock()
 	idle := err == errNoUpdate && s.status.Running
 	if err != nil && !idle {
-		s.latest = nil
+		s.Frames.clear()
 		s.status = ScreenStatus{LastError: err.Error()}
 		return err
 	}
@@ -210,7 +209,7 @@ func (s *ScreenServices) captureFrame(backend string, next frameSource) error {
 
 	if changed {
 		s.nextID++
-		s.latest = &Frame{ID: s.nextID, Timestamp: now, pixels: img}
+		s.Frames.publish(&Frame{ID: s.nextID, Timestamp: now, pixels: img})
 		s.status.FramesChanged++
 		s.status.FrameID = s.nextID
 		s.status.Width = img.Rect.Dx()

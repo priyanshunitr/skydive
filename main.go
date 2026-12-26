@@ -42,5 +42,10 @@ func setupRouter() *gin.Engine {
 	}
 	screenController.InitScreenControllerRoutes(router)
 
+	frameController := &controllers.FrameController{
+		FrameService: &screenService.Frames,
+	}
+	frameController.InitFrameControllerRoutes(router)
+
 	return router
 }

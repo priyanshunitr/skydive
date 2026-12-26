@@ -89,6 +89,48 @@ back to `kbinani/screenshot`. The fallback is also used on other platforms.
 - If the display becomes unavailable, the worker stops, releases the cached
   frame and reports `last_error`. Start a new session once the display is ready.
 
+## Frame processing and backpressure
+
+Use these routes during the same `/screen/start` session. Reading a frame
+does not start capture. The original `/screen/latest` still returns the
+full-resolution JPEG.
+
+| Method | Path | Behavior |
+| --- | --- | --- |
+| GET | `/frames/latest` | Returns a JPEG at quality 80 with a maximum long edge of 1280 pixels. Preserves aspect ratio and never enlarges small images. |
+| GET | `/frames/latest?after=15` | Returns a frame with ID greater than 15, or HTTP 204 with no body if nothing has changed. |
+| GET | `/frames/status` | Returns processing counters, output size and last processing time. |
+
+An invalid `after` value returns 400. Without an active frame, either image
+request returns 404. Both image routes share the same frame IDs and capture
+timestamps. Processed responses also carry `X-Source-Width`, `X-Source-Height`,
+`X-Frame-Width` and `X-Frame-Height` so a consumer can scale coordinates back
+to the source display.
+
+### How to consume frames
+
+Read a frame when ready for work. After processing it, pass the previous
+`X-Frame-ID` as `after` on the next request. Inside Go, a worker can call
+`screenService.Frames.WaitForFrameService(ctx, lastID)` to sleep until a newer
+frame is available. Canceling the context or stopping capture wakes the worker.
+
+Capture keeps one pending image. If a newer image arrives before the encoder
+claims it, the older image is dropped. At most one encode runs at a time.
+Readers of the same frame share its result. A reader waiting behind an older
+encode takes the newest available frame when the encoder is free. An image
+already being encoded retains its original ID and timestamp.
+
+- `received` counts distinct images from capture. `dropped` counts images
+  replaced before processing, including when there are no consumers.
+- `processed` counts successful encodes. Cached reads do not increase it.
+  `pending` and `processing` indicate whether an image is waiting or being encoded.
+- `latest_id` and `processed_id` identify the newest input and last successful
+  output. `processing_ms` measures resizing and JPEG encoding. `jpeg_bytes`
+  gives the resulting payload size. Stopping capture clears these metrics.
+
+See [the frame benchmarks](BENCHMARKS.md) for the 30 FPS producer test and a
+reproducible comparison of the two JPEG paths.
+
 ## Backend structure
 
 - `main.go` creates the Gin router, wires each service into its controller and starts the server.
@@ -97,6 +139,8 @@ back to `kbinani/screenshot`. The fallback is also used on other platforms.
 - `controllers/screen.go` registers the screen routes and serves status and JPEG responses.
 - `services/screen.go` manages capture, change detection and the latest frame.
 - `services/screen_windows.go` handles DXGI setup and cleanup on Windows amd64.
+- `controllers/frame.go` serves processed images and processing metrics.
+- `services/frame.go` selects the newest frame, resizes it and shares the encoded result.
 
 ## Checks
 

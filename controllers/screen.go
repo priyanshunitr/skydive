@@ -18,7 +18,7 @@ type ScreenController struct {
 
 func (s *ScreenController) InitScreenControllerRoutes(router *gin.Engine) {
 	screen := router.Group("/screen")
-	screen.Use(s.localScreenAccess())
+	screen.Use(localScreenAccess())
 
 	screen.POST("/start", s.StartCapture())
 	screen.POST("/stop", s.StopCapture())
@@ -26,7 +26,7 @@ func (s *ScreenController) InitScreenControllerRoutes(router *gin.Engine) {
 	screen.GET("/latest", s.GetLatestFrame())
 }
 
-func (s *ScreenController) localScreenAccess() gin.HandlerFunc {
+func localScreenAccess() gin.HandlerFunc {
 	protection := http.NewCrossOriginProtection()
 	return func(c *gin.Context) {
 		c.Header("Cache-Control", "no-store")
